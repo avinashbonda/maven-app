@@ -1,7 +1,6 @@
 pipeline {
     agent any
 
-    // Force Java 21
     tools {
         jdk 'jdk21'
     }
@@ -13,9 +12,6 @@ pipeline {
 
     stages {
 
-        // ---------------------------------------------------
-        // Debug Java version (very useful until working)
-        // ---------------------------------------------------
         stage('Debug Java') {
             steps {
                 sh 'java -version'
@@ -38,20 +34,41 @@ pipeline {
         stage('Build Docker Image') {
             steps {
                 sh '''
-                   docker build -t $DOCKER_IMAGE .
+                    docker build -t $DOCKER_IMAGE .
                 '''
             }
         }
 
-        // ---------------------------------------------------
-        // Cleanup Docker (fixed version)
-        // ---------------------------------------------------
         stage('Cleanup Docker') {
             steps {
                 sh '''
-                   # Stop & remove container
-                   docker stop simple-java-app || true
-                   docker rm simple-java-app || true
+                    docker stop simple-java-app || true
+                    docker rm simple-java-app || true
 
-                   # Rem
+                    dangling=$(docker images -f "dangling=true" -q)
+                    if [ -n "$dangling" ]; then
+                        docker rmi -f $dangling || true
+                    fi
+                '''
+            }
+        }
+
+        stage('Run Docker Container') {
+            steps {
+                sh '''
+                    docker run -d --name simple-java-app -p 8081:8080 $DOCKER_IMAGE
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Pipeline completed successfully!'
+        }
+        failure {
+            echo 'Pipeline failed.'
+        }
+    }
+}
 
