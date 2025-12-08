@@ -1,13 +1,29 @@
 pipeline {
     agent any
 
+    // Tell Jenkins to use Java 21
+    tools {
+        jdk 'jdk21'
+    }
+
     environment {
-        JAVA_HOME = '/usr/lib/jvm/java-17-openjdk-amd64'
-        PATH = "${JAVA_HOME}/bin:/opt/maven/bin:${env.PATH}"
+        // JAVA_HOME comes automatically from tools { jdk }
+        PATH = "${env.JAVA_HOME}/bin:/opt/maven/bin:${env.PATH}"
         DOCKER_IMAGE = 'simple-java-maven-app:latest'
     }
 
     stages {
+
+        // ----------------------------------------------------------
+        // Debug Stage — MUST stay until Java version is confirmed
+        // ----------------------------------------------------------
+        stage('Debug Java') {
+            steps {
+                sh 'java -version'
+                sh 'echo JAVA_HOME=$JAVA_HOME'
+            }
+        }
+
         stage('Checkout Code') {
             steps {
                 git 'https://github.com/avinashbonda/maven-app.git'
@@ -30,22 +46,22 @@ pipeline {
 
         stage('Remove Dangling Images') {
             steps {
-                sh """
-                    dangling=\$(docker images -f "dangling=true" -q)
-                    if [ -n "\$dangling" ]; then
-                        docker rmi \$dangling
-                    fi
-                """
+                sh '''
+                dangling=$(docker images -f "dangling=true" -q)
+                if [ -n "$dangling" ]; then
+                    docker rmi $dangling
+                fi
+                '''
             }
         }
 
         stage('Run Docker Container (Optional)') {
             steps {
-                sh """
-                    docker stop simple-java-app || true
-                    docker rm simple-java-app || true
-                    docker run -d --name simple-java-app -p 8080:8080 $DOCKER_IMAGE
-                """
+                sh '''
+                docker stop simple-java-app || true
+                docker rm simple-java-app || true
+                docker run -d --name simple-java-app -p 8080:8080 $DOCKER_IMAGE
+                '''
             }
         }
     }
