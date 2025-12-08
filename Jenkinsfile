@@ -13,6 +13,9 @@ pipeline {
 
     stages {
 
+        // ---------------------------------------------------
+        // Debug Java version (very useful until working)
+        // ---------------------------------------------------
         stage('Debug Java') {
             steps {
                 sh 'java -version'
@@ -40,35 +43,15 @@ pipeline {
             }
         }
 
-        stage('Remove Dangling Images') {
+        // ---------------------------------------------------
+        // Cleanup Docker (fixed version)
+        // ---------------------------------------------------
+        stage('Cleanup Docker') {
             steps {
                 sh '''
-                   dangling=$(docker images -f "dangling=true" -q)
-                   if [ -n "$dangling" ]; then
-                       docker rmi $dangling
-                   fi
-                '''
-            }
-        }
-
-        stage('Run Docker Container (Optional)') {
-            steps {
-                sh '''
+                   # Stop & remove container
                    docker stop simple-java-app || true
                    docker rm simple-java-app || true
-                   # Run app on port 8081 to avoid conflict with Jenkins
-                   docker run -d --name simple-java-app -p 8081:8080 $DOCKER_IMAGE
-                '''
-            }
-        }
-    }
 
-    post {
-        success {
-            echo 'Pipeline completed successfully!'
-        }
-        failure {
-            echo 'Pipeline failed.'
-        }
-    }
-}
+                   # Rem
+
