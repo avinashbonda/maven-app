@@ -2,77 +2,60 @@ pipeline {
     agent any
 
     environment {
-        IMAGE_REPO = "avinashbonda/maven-app"
-        IMAGE_TAG  = "${env.BUILD_NUMBER}"
-        FULL_IMAGE = "${IMAGE_REPO}:${IMAGE_TAG}"
-
-        ANSIBLE_PLAY = "./ansible/deploy.yml"
-        ANSIBLE_INV  = "./ansible/hosts.ini"
+        JAVA_HOME = '/usr/lib/jvm/java-17-openjdk-amd64'
+        PATH = "${JAVA_HOME}/bin:/opt/maven/bin:${env.PATH}"
+        DOCKER_IMAGE = 'simple-java-maven-app:latest'
     }
 
     stages {
-
         stage('Checkout Code') {
             steps {
-                git url: 'https://github.com/avinashbonda/maven-app.git', branch: 'main'
+                git 'https://github.com/avinashbonda/maven-app.git'
             }
         }
 
-        stage('Build Maven App') {
+        stage('Build Maven Project') {
             steps {
-                sh """
-                    mvn clean package -DskipTests
-                """
+                sh 'mvn clean package -DskipTests'
             }
         }
 
         stage('Build Docker Image') {
             steps {
                 sh """
-                    docker build -t ${FULL_IMAGE} .
+                    docker build -t $DOCKER_IMAGE .
                 """
             }
         }
 
-        stage('Push Docker Image') {
+        stage('Remove Dangling Images') {
             steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
-                    usernameVariable: 'DC_USER', passwordVariable: 'DC_PASS')]) {
-
-                    sh """
-                        echo "$DC_PASS" | docker login -u "$DC_USER" --password-stdin
-                        docker push ${FULL_IMAGE}
-                        docker logout
-                    """
-                }
+                sh """
+                    dangling=\$(docker images -f "dangling=true" -q)
+                    if [ -n "\$dangling" ]; then
+                        docker rmi \$dangling
+                    fi
+                """
             }
         }
 
-        stage('Deploy App to EC2 via Ansible') {
+        stage('Run Docker Container (Optional)') {
             steps {
-                withCredentials([sshUserPrivateKey(credentialsId: 'ansible-ssh-key',
-                    keyFileVariable: 'SSH_KEY', usernameVariable: 'SSH_USER')]) {
-
-                    sh """
-                        export ANSIBLE_HOST_KEY_CHECKING=False
-                        cp ${SSH_KEY} ./key.pem
-                        chmod 600 ./key.pem
-
-                        ansible-playbook ${ANSIBLE_PLAY} -i ${ANSIBLE_INV} \
-                        --private-key ./key.pem \
-                        --extra-vars "docker_image=${FULL_IMAGE}"
-                    """
-                }
+                sh """
+                    docker stop simple-java-app || true
+                    docker rm simple-java-app || true
+                    docker run -d --name simple-java-app -p 8080:8080 $DOCKER_IMAGE
+                """
             }
         }
     }
 
     post {
         success {
-            echo "Pipeline completed successfully! Deployed: ${FULL_IMAGE}"
+            echo 'Pipeline completed successfully!'
         }
         failure {
-            echo "Pipeline failed — Check logs."
+            echo 'Pipeline failed.'
         }
     }
 }
